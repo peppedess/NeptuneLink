@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NeptuneLink · Installa</title>
+<script type="module" src="https://cdn.jsdelivr.net/npm/esp-web-tools@10/dist/web/install-button.js?module"></script>
+<style>
+:root{--bg:#101318;--card:#1a1e25;--line:#2a2f38;--tx:#e8eaed;--mut:#9aa0a6;--acc:#5b9bff}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.55 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--tx)}
+main{max-width:640px;margin:auto;padding:40px 20px}
+h1{font-size:30px;margin:0 0 4px}
+.sub{color:var(--mut);margin:0 0 28px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:22px;margin:14px 0}
+ol{margin:0;padding-left:22px}li{margin:6px 0}
+esp-web-install-button button[slot=activate]{font:inherit;font-weight:700;font-size:18px;padding:16px 28px;border:0;border-radius:16px;background:var(--acc);color:#fff;cursor:pointer}
+.ver{color:var(--mut);font-size:14px;margin-top:12px}
+a{color:var(--acc)}
+.warn{color:#ffb86b}
+</style>
+</head>
+<body>
+<main>
+<h1>NeptuneLink</h1>
+<p class="sub">Elegoo Neptune 3 Pro in Wi-Fi con una Seeed XIAO ESP32-S3</p>
+
+<div class="card">
+<ol>
+<li>Collega la XIAO al PC con un cavo USB-C <b>dati</b>.</li>
+<li>Premi <b>Installa</b> e scegli la porta della XIAO.</li>
+<li>Se non compare: tieni premuto <b>B</b>, premi e rilascia <b>R</b>, rilascia <b>B</b>, e riprova.</li>
+</ol>
+<p style="margin-top:20px">
+<esp-web-install-button manifest="manifest.json">
+  <button slot="activate">Installa</button>
+  <span slot="unsupported" class="warn">Serve Chrome o Edge su PC (Windows, Mac o Linux).</span>
+  <span slot="not-allowed" class="warn">Apri questa pagina in https.</span>
+</esp-web-install-button>
+</p>
+<div class="ver" id="ver"></div>
+</div>
+
+<div class="card">
+<b>Dopo l'installazione</b>
+<ol>
+<li>Premi <b>R</b> sulla XIAO (dopo l'avvio il PC non la vede più: è normale).</li>
+<li>Installa l'app <b>NeptuneLink</b> sul telefono (<a id="apk" href="#">scarica l'APK</a>).</li>
+<li>Nell'app tocca <b>Configura una XIAO nuova</b> e inserisci il Wi-Fi di casa.</li>
+<li>Collega la XIAO alla porta USB-C della stampante e accendila.</li>
+</ol>
+<p class="ver">Gli aggiornamenti successivi li fai dall'app, via Wi-Fi.</p>
+</div>
+</main>
+<script>
+fetch('manifest.json').then(r=>r.json()).then(m=>{document.getElementById('ver').textContent='Versione firmware '+m.version});
+fetch('app.json').then(r=>r.json()).then(a=>{document.getElementById('apk').href=a.apk}).catch(()=>{});
+</script>
+</body>
+</html>
