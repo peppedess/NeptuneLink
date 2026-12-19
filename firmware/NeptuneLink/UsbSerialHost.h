@@ -195,8 +195,10 @@ private:
         if (_kind == K_NONE && curClass == 0x0A) _kind = K_CDC;
       }
     }
-    if (!in || !out || bulkIf < 0) { log("nessun endpoint seriale trovato"); return false; }
-    if (_kind == K_NONE) _kind = K_CDC;  // tentativo generico
+    if (!in || !out || bulkIf < 0) { log("dispositivo ignorato (hub o senza porta seriale)"); return false; }
+    // Accetta solo convertitori seriali: CH340 oppure CDC-ACM. Così, con un hub USB in mezzo,
+    // lettori di schede, schede di rete ecc. vengono ignorati e si aspetta la stampante.
+    if (_kind == K_NONE) { log("dispositivo ignorato (non è una porta seriale)"); return false; }
     _dataIf = bulkIf;
     _ifNum = (_kind == K_CDC && ctrlIf >= 0) ? ctrlIf : bulkIf;
     _epIn = in; _epOut = out; _inMps = inMps ? inMps : 64; _outMps = outMps ? outMps : 64;

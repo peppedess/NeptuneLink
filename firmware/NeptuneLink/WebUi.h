@@ -27,7 +27,7 @@ ul{list-style:none;margin:0;padding:0}li{display:flex;align-items:center;gap:8px
 li .n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #log{height:220px;overflow:auto;background:#0f1115;border-radius:10px;padding:8px;font:12px/1.45 ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;color:#c9d1d9}
 input[type=text]{flex:1;min-width:0;background:#0f1115;border:1px solid var(--line);color:var(--tx);border-radius:10px;padding:10px;font:inherit}
-.drop{border:2px dashed var(--line);border-radius:14px;padding:18px;text-align:center;color:var(--mut)}
+.drop{display:block;cursor:pointer;border:2px dashed var(--line);border-radius:14px;padding:18px;text-align:center;color:var(--mut)}
 .drop.hi{border-color:var(--acc);color:var(--acc)}
 </style></head><body>
 <header><h1>Neptune 3 Pro</h1><span id="st" class="pill">…</span></header>
