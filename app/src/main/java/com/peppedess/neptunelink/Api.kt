@@ -31,19 +31,39 @@ data class PrinterStatus(
     val file: String = "",
     val progress: Float = 0f,
     val elapsed: Long = 0,
+    /** Secondi rimanenti stimati dal firmware; -1 = stima non ancora disponibile. */
+    val remaining: Long = -1,
+    val layer: Int = 0,
     val lines: Long = 0,
+    val x: Float = 0f, val y: Float = 0f, val z: Float = 0f, val e: Float = 0f,
+    /** Ventola pezzo 0..100 %. */
+    val fan: Int = 0,
+    val feed: Int = 100,
+    val flow: Int = 100,
+    /** -1 = luce non controllabile, 0 = spenta, 1 = accesa. */
+    val light: Int = -1,
     val usb: String = "",
     val msg: String = "",
     val ip: String = "",
     val rssi: Int = 0,
     val fw: String = "",
+    val fwName: String = "",
 ) {
     val printing get() = state == "printing"
     val paused get() = state == "paused"
     val active get() = printing || paused
-    val remaining: Long
-        get() = if (active && progress > 2f) ((elapsed * 100f / progress) - elapsed).toLong() else -1
+    val idle get() = state == "idle"
+    val online get() = state != "offline"
 }
+
+@Serializable
+data class TempHistory(
+    val interval: Int = 2,
+    val n: List<Float> = emptyList(),
+    val b: List<Float> = emptyList(),
+    val nt: List<Float> = emptyList(),
+    val bt: List<Float> = emptyList(),
+)
 
 @Serializable
 data class GcodeFile(val name: String, val size: Long, val t: Long = 0)
@@ -77,6 +97,7 @@ class NeptuneApi(val base: String) {
 
     suspend fun status(): PrinterStatus = json.decodeFromString(get("/api/status"))
     suspend fun files(): FileList = json.decodeFromString(get("/api/files"))
+    suspend fun temps(): TempHistory = json.decodeFromString(get("/api/temps"))
     suspend fun log(since: Long): LogChunk = json.decodeFromString(get("/api/log?since=$since"))
     suspend fun print(name: String) = post("/api/print?f=" + Uri.encode(name))
     suspend fun delete(name: String) = post("/api/delete?f=" + Uri.encode(name))

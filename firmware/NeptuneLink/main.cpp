@@ -122,9 +122,15 @@ void setupRoutes() {
     j += ",\"elapsed\":" + String(s.elapsedS) + ",\"lines\":" + String(s.lines);
     j += ",\"usb\":\"" + jsonEsc(s.usbInfo) + "\",\"msg\":\"" + jsonEsc(s.lastMsg) + "\"";
     j += ",\"ip\":\"" + WiFi.localIP().toString() + "\",\"rssi\":" + String(WiFi.RSSI());
+    j += ",\"remaining\":" + String(s.remainingS) + ",\"layer\":" + String(s.layer);
+    j += ",\"x\":" + String(s.x, 2) + ",\"y\":" + String(s.y, 2) + ",\"z\":" + String(s.z, 2) + ",\"e\":" + String(s.e, 2);
+    j += ",\"fan\":" + String(s.fan) + ",\"feed\":" + String(s.feed) + ",\"flow\":" + String(s.flow) + ",\"light\":" + String(s.light);
+    j += ",\"fwName\":\"" + jsonEsc(s.fwName) + "\"";
     j += ",\"fw\":\"" FW_VERSION "\"}";
     sendJson(200, j);
   });
+
+  server.on("/api/temps", HTTP_GET, [] { sendJson(200, printer.tempHistoryJson()); });
 
   server.on("/api/log", HTTP_GET, [] {
     uint32_t since = server.arg("since").toInt();
@@ -258,6 +264,7 @@ void startWifi() {
     while (WiFi.status() != WL_CONNECTED && millis() - t < 20000) delay(200);
   }
   if (WiFi.status() == WL_CONNECTED) {
+    configTzTime("CET-1CEST,M3.5.0,M10.5.0/3", "pool.ntp.org", "time.google.com");  // ora per le date dei file
     addLog("Wi-Fi connesso: " + WiFi.localIP().toString() + " (http://" HOSTNAME ".local)");
     return;
   }

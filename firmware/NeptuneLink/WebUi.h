@@ -75,7 +75,7 @@ $('tn').textContent=s.tn.toFixed(0)+'°';$('tnt').textContent=s.tnt>0?'→ '+s.t
 $('tb').textContent=s.tb.toFixed(0)+'°';$('tbt').textContent=s.tbt>0?'→ '+s.tbt.toFixed(0)+'°':'';
 const act=s.state=='printing'||s.state=='paused';$('job').textContent=act?s.file:'Nessuna stampa in corso';cur=act?s.file:'';
 $('pb').style.width=(act?s.progress:0)+'%';
-let eta='';if(act&&s.progress>2){const tot=s.elapsed*100/s.progress;eta=' · mancano ~'+fmtT(tot-s.elapsed)}
+let eta='';if(act&&s.remaining>=0){eta=' · mancano ~'+fmtT(s.remaining)}else if(act){eta=' · stima in corso…'}
 $('jinfo').textContent=act?s.progress.toFixed(1)+'% · '+fmtT(s.elapsed)+eta:'';
 $('bpa').disabled=s.state!='printing';$('bre').disabled=s.state!='paused';$('bca').disabled=!act;
 $('sys').textContent=(s.usb||'USB: nessun dispositivo')+' · '+s.ip+' · RSSI '+s.rssi+' dBm · fw '+s.fw;

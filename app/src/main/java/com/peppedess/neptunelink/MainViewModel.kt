@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.File
+import java.util.Locale
 
 /** Un'operazione lunga in corso (upload, aggiornamento…) mostrata in un dialog. */
 data class Task(val title: String, val step: String, val progress: Float? = null, val done: Boolean = false, val error: String? = null)
@@ -31,6 +32,7 @@ data class UiState(
     val reachable: Boolean = false,
     val status: PrinterStatus = PrinterStatus(),
     val files: FileList = FileList(),
+    val temps: TempHistory = TempHistory(),
     val log: List<String> = emptyList(),
     val task: Task? = null,
     val offer: PrintOffer? = null,
@@ -48,6 +50,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private var pollJob: Job? = null
     private var lastFilesRefresh = 0L
     private var lastUpdateCheck = 0L
+    private var lastTempsRefresh = 0L
 
     init {
         if (api == null) search()
@@ -80,6 +83,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             if (chunk.lines.isNotEmpty()) _ui.update { it.copy(log = (it.log + chunk.lines).takeLast(300)) }
         }
         val now = System.currentTimeMillis()
+        if (now - lastTempsRefresh > 4000) {
+            lastTempsRefresh = now
+            runCatching { a.temps() }.getOrNull()?.let { t -> _ui.update { it.copy(temps = t) } }
+        }
         if (now - lastFilesRefresh > 15000 || wasActive != s.active) refreshFiles()
         if (s.fw.isNotEmpty() && now - lastUpdateCheck > 6 * 3600_000L) checkUpdates(silent = true)
     }
@@ -158,6 +165,63 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun emergency() = act("Arresto di emergenza inviato") { it.emergency() }
     fun preheat(n: Int, b: Int) = act(if (n == 0) "Riscaldamento spento" else "Preriscaldo $n°/$b°") { it.preheat(n, b) }
     fun command(g: String) = act(null) { it.command(g) }
+
+    // ---------------- controlli ----------------
+    private fun f(v: Float) = String.format(Locale.US, "%.2f", v).trimEnd('0').trimEnd('.')
+
+    fun setNozzle(t: Int) = act(if (t == 0) "Ugello spento" else "Ugello → $t°") { it.command("M104 S$t") }
+    fun setBed(t: Int) = act(if (t == 0) "Piatto spento" else "Piatto → $t°") { it.command("M140 S$t") }
+    fun setFan(p: Int) = act(null) { it.command(if (p <= 0) "M107" else "M106 S${(p.coerceIn(0, 100) * 255 + 50) / 100}") }
+    fun setFeed(p: Int) = act("Velocità $p%") { it.command("M220 S$p") }
+    fun setFlow(p: Int) = act("Flusso $p%") { it.command("M221 S$p") }
+    fun babystep(dz: Float) = act("Z-offset ${if (dz > 0) "+" else ""}${f(dz)} mm") { it.command("M290 Z${f(dz)}") }
+    fun setLight(on: Boolean) = act(null) { it.command(if (on) "M355 S1 P255" else "M355 S0") }
+    fun jog(axis: Char, d: Float) = act(null) {
+        val feed = if (axis == 'Z') 600 else 3000
+        it.command("G91\nG1 $axis${f(d)} F$feed\nG90")
+    }
+    fun home(axes: String = "") = act(if (axes.isEmpty()) "Home in corso" else null) { it.command("G28 $axes".trim()) }
+    fun motorsOff() = act("Motori disattivati") { it.command("M84") }
+    fun extrude(mm: Int) {
+        if (_ui.value.status.tn < 170) { _ui.update { it.copy(toast = "Scalda l'ugello ad almeno 170° prima di estrudere") }; return }
+        act(null) { it.command("M83\nG1 E$mm F${if (mm > 0) 180 else 1200}") }
+    }
+    fun saveSettings() = act("Impostazioni salvate nella stampante") { it.command("M500") }
+    fun firmwareInfo() = act("Informazioni nella console") { it.command("M115\nM503") }
+    fun levelBed() = act("Livellamento avviato: dura qualche minuto") { it.command("G28\nG29\nM500") }
+    fun pidNozzle(t: Int = 210) = act("Calibrazione PID ugello avviata (~5 min)") { it.command("M303 E0 S$t C8 U1\nM500") }
+    fun pidBed(t: Int = 60) = act("Calibrazione PID piatto avviata (~10 min)") { it.command("M303 E-1 S$t C8 U1\nM500") }
+
+    /** Carica o scarica il filamento: scalda, aspetta la temperatura e poi estrude o ritrae. */
+    fun filament(load: Boolean, temp: Int = 210) = viewModelScope.launch {
+        val a = api ?: return@launch
+        val title = if (load) "Carica filamento" else "Scarica filamento"
+        runCatching {
+            a.command("M104 S$temp")
+            _ui.update { it.copy(task = Task(title, "Riscaldamento a $temp°…", 0f)) }
+            val start = System.currentTimeMillis()
+            while (true) {
+                val s = a.status()
+                _ui.update { it.copy(status = s, task = Task(title, "Riscaldamento: ${s.tn.toInt()}° / $temp°", (s.tn / temp).coerceIn(0f, 1f))) }
+                if (s.tn >= temp - 3) break
+                if (System.currentTimeMillis() - start > 300_000) error("L'ugello non raggiunge la temperatura")
+                delay(1500)
+            }
+            if (load) {
+                _ui.update { it.copy(task = Task(title, "Inserisci il filamento nell'estrusore: carico 80 mm…", null)) }
+                a.command("M83\nG1 E50 F300\nG1 E30 F150")
+                delay(25_000)
+            } else {
+                _ui.update { it.copy(task = Task(title, "Ritiro il filamento…", null)) }
+                a.command("M83\nG1 E5 F300\nG1 E-80 F1500")
+                delay(8_000)
+            }
+        }.onSuccess {
+            _ui.update { it.copy(task = Task(title, if (load) "Fatto: il filamento esce dall'ugello? Se no, ripeti." else "Fatto: ora puoi estrarre il filamento.", done = true)) }
+        }.onFailure { e ->
+            _ui.update { it.copy(task = Task(title, "", done = true, error = e.message ?: "Errore")) }
+        }
+    }
 
     private fun act(ok: String?, block: suspend (NeptuneApi) -> Unit) = viewModelScope.launch {
         val a = api ?: return@launch
