@@ -73,10 +73,18 @@ private:
   void log(const String &s) { if (_log) _log("[USB] " + s); }
 
   // ---------------- task ----------------
+  static bool enumFilter(const usb_device_desc_t *dev, uint8_t *bConfigurationValue) {
+    *bConfigurationValue = 1;  // accetta tutti, prima configurazione
+    return true;
+  }
+
   static void libTask(void *arg) {
     usb_host_config_t cfg = {};
     cfg.skip_phy_setup = false;
     cfg.intr_flags = ESP_INTR_FLAG_LEVEL1;
+    // Arduino-ESP32 >= 3.3.11 compila la libreria con il filtro di enumerazione attivo:
+    // senza questa callback NESSUN dispositivo viene enumerato (in silenzio).
+    cfg.enum_filter_cb = enumFilter;
     ESP_ERROR_CHECK(usb_host_install(&cfg));
     for (;;) {
       uint32_t flags;
