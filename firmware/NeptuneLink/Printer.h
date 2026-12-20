@@ -104,7 +104,7 @@ public:
     s.x = _x; s.y = _y; s.z = _z; s.e = _e;
     s.fan = (uint8_t)((_fan * 100 + 127) / 255);
     s.feed = _feed; s.flow = _flow;
-    s.light = _capLight ? (_light ? 1 : 0) : -1;
+    s.light = (_capLight || _lightUsed) ? (_light ? 1 : 0) : -1;
     s.layer = _layer;
     if (_state == PState::Printing || _state == PState::Paused) {
       size_t sz = _reader.size();
@@ -172,7 +172,7 @@ private:
   // stato macchina
   float _x = 0, _y = 0, _z = 0, _e = 0;
   uint16_t _fan = 0, _feed = 100, _flow = 100;
-  bool _light = false, _capLight = false, _absXYZ = true;
+  bool _light = false, _capLight = false, _lightUsed = false, _absXYZ = true;
   uint32_t _layer = 0; float _layerZ = -1;
   uint32_t _bodyStartMs = 0, _pausedAtBody = 0; float _bodyStartProg = 0;
   uint32_t _lastPosMs = 0;
@@ -328,7 +328,7 @@ private:
     else if (up.startsWith("M107")) _fan = 0;
     else if (up.startsWith("M220")) { float s = param(up, 'S'); if (!isnan(s)) _feed = (uint16_t)s; }
     else if (up.startsWith("M221")) { float s = param(up, 'S'); if (!isnan(s)) _flow = (uint16_t)s; }
-    else if (up.startsWith("M355")) { float s = param(up, 'S'); if (!isnan(s)) _light = s > 0; }
+    else if (up.startsWith("M355")) { float s = param(up, 'S'); if (!isnan(s)) { _light = s > 0; _lightUsed = true; } }
     else if (fromFile && (up.startsWith("G1 ") || up.startsWith("G0 ") || up == "G1" || up == "G0")) {
       float z = param(up, 'Z');
       if (!isnan(z) && _absXYZ) _z = z;
@@ -386,6 +386,13 @@ private:
     if (l.startsWith("FIRMWARE_NAME:")) {
       int e = l.indexOf(" SOURCE_CODE_URL"); if (e < 0) e = l.indexOf(" PROTOCOL_VERSION");
       _fwName = l.substring(14, e > 0 ? e : l.length());
+      log("← " + l);
+      return;
+    }
+    if (l.indexOf("Case light:") >= 0) {  // risposta di M355
+      String v = l.substring(l.indexOf("Case light:") + 11); v.trim(); v.toLowerCase();
+      _capLight = true;
+      _light = !(v.startsWith("off") || v == "0");
       log("← " + l);
       return;
     }
