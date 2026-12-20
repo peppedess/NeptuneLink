@@ -108,15 +108,50 @@ private:
   static void manageTask(void *arg) {
     auto *self = (UsbSerialHost *)arg;
     while (!self->_client) vTaskDelay(pdMS_TO_TICKS(50));
-    self->log("in attesa della stampante sulla porta USB-C…");
+    self->log("in attesa della stampante sulla porta USB…");
+    uint8_t rejected[8] = {0};   // indirizzi già scartati (hub, lettori SD…)
+    int nRejected = 0;
+    bool reportedEmpty = false;
+    uint32_t startMs = millis();
     for (;;) {
       Evt e;
-      if (xQueueReceive(self->_evt, &e, portMAX_DELAY) != pdTRUE) continue;
-      if (e.type == EV_NEW) {
-        if (self->_dev) continue;
-        if (!self->openDevice(e.addr)) self->closeDevice();
-      } else {
-        if (self->_dev) { self->log("stampante scollegata"); self->closeDevice(); }
+      if (xQueueReceive(self->_evt, &e, pdMS_TO_TICKS(3000)) == pdTRUE) {
+        if (e.type == EV_NEW) {
+          if (self->_dev) continue;
+          if (!self->openDevice(e.addr)) {
+            self->closeDevice();
+            if (nRejected < 8) rejected[nRejected++] = e.addr;
+          }
+        } else {
+          if (self->_dev) { self->log("stampante scollegata"); self->closeDevice(); }
+          nRejected = 0;  // qualcosa è cambiato: riprova tutto
+        }
+        continue;
+      }
+      // Ogni 3 s, se non c'è una stampante aperta, guarda i dispositivi già presenti:
+      // se la stampante era collegata prima dell'avvio, l'evento "nuovo dispositivo" può essere perso.
+      if (self->_dev) continue;
+      uint8_t addrs[8]; int n = 0;
+      if (usb_host_device_addr_list_fill(sizeof addrs, addrs, &n) != ESP_OK) continue;
+      if (n == 0) {
+        if (!reportedEmpty && millis() - startMs > 6000) {
+          reportedEmpty = true;
+          self->log("nessun dispositivo USB rilevato: stampante accesa? cavo dati? adattatore OTG?");
+        }
+        nRejected = 0;
+        continue;
+      }
+      reportedEmpty = false;
+      for (int i = 0; i < n && !self->_dev; i++) {
+        bool skip = false;
+        for (int j = 0; j < nRejected; j++) if (rejected[j] == addrs[i]) skip = true;
+        if (skip) continue;
+        char b[48]; snprintf(b, sizeof b, "dispositivo già presente all'indirizzo %d", addrs[i]);
+        self->log(b);
+        if (!self->openDevice(addrs[i])) {
+          self->closeDevice();
+          if (nRejected < 8) rejected[nRejected++] = addrs[i];
+        }
       }
     }
   }
