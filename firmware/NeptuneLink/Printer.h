@@ -81,7 +81,16 @@ public:
     Lock l(_mx);
     String s = c; s.trim();
     if (!s.length()) return;
-    if (s.equalsIgnoreCase("M112")) { emergency(); return; }
+    // Marlin distingue maiuscole e minuscole ("m115" = Unknown command): normalizza.
+    // Per i comandi con testo o nomi di file si mette in maiuscolo solo il comando.
+    int sp = s.indexOf(' ');
+    String word = sp < 0 ? s : s.substring(0, sp);
+    word.toUpperCase();
+    if (word == "M117" || word == "M118" || word == "M23" || word == "M28" || word == "M30" || word == "M32")
+      s = word + (sp < 0 ? "" : s.substring(sp));
+    else
+      s.toUpperCase();
+    if (s == "M112") { emergency(); return; }
     enqueue(s);
   }
   void emergency() {
